@@ -52,7 +52,7 @@ This is a dart conversion of [flutter_web_gl](https://github.com/FlutterGL/flutt
 **Windows**
  - Intel supported
  - AMD supported
- - Qualcom supported
+ - Qualcom supported (Needs new bin might not work on > 3.35)
  - Direct3D 11
  - OpenGL supported
  - Set AngleOptions useSurfaceProducer to false for legacy build
@@ -64,6 +64,7 @@ This is a dart conversion of [flutter_web_gl](https://github.com/FlutterGL/flutt
  - WebGL2 supported. please add `<script src="https://cdn.jsdelivr.net/gh/Knightro63/flutter_angle/assets/gles_bindings.js"></script>` to your index.html to load the js_interop file
 
 **Linux**
+ - (Needs Fixing currently OpenGL issue does not work on > 3.35)
  - Ubuntu supported (Tested on Linux Mint)
  - OpenGL supported
 

@@ -1,3 +1,8 @@
+## 0.4.3
+
+* Fixed vertexAttribIPointer on desktop
+* Route glDeleteBuffers and glDeleteRenderbuffers to ANGLE
+
 ## 0.4.2
 
 * Fixed ANGLE android memory allocation.

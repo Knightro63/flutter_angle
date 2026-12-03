@@ -291,12 +291,9 @@ class RenderingContext {
     checkError('vertexAttribDivisor');
   }
 
-  void vertexAttribIPointer(int index, int size, int type, int stride, int pointer){
+  void vertexAttribIPointer(int index, int size, int type, int stride, int pointer) {
     startCheck('vertexAttribIPointer');
-    var _pointer = calloc<Int32>();
-    _pointer.value = pointer;
-    gl.glVertexAttribIPointer(index, size, type, stride, _pointer.cast<Void>());
-    calloc.free(_pointer);
+    gl.glVertexAttribIPointer(index, size, type, stride, Pointer<Void>.fromAddress(pointer));
     checkError('vertexAttribIPointer');
   }
 
