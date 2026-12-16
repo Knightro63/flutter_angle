@@ -1,3 +1,5 @@
+import 'package:flutter_angle/desktop/angle_linux.dart';
+
 import '../shared/render_worker.dart';
 import 'package:flutter_angle/flutter_angle.dart';
 
@@ -76,6 +78,7 @@ class FlutterAngleTexture {
 class FlutterAngle {
   final MethodChannel _channel = const MethodChannel('flutter_angle');
   LibOpenGLES? _libOpenGLES;
+  AngleLinux? _angleLinux;
   EGL? _libEGL;
   Pointer<Void> _display = nullptr;
   late Pointer<Void> _eglConfig;
@@ -143,7 +146,14 @@ class FlutterAngle {
       throw EglException('Plugin.initOpenGL didn\'t return anything. Something is really wrong!');
     }
 
-    if (Platform.isWindows || Platform.isLinux || (Platform.isAndroid && !_useAngle)) {
+    if(Platform.isLinux){
+      _baseAppContext = Pointer<Void>.fromAddress(result['context']);
+      _libEGL!.makeCurrent(_baseAppContext);
+      _angleLinux = AngleLinux(_rawOpenGl);
+      return;
+    }
+
+    if (Platform.isWindows || (Platform.isAndroid && !_useAngle)) {
       final pluginContextAdress = result['context'] ?? result['openGLContext'];
       if (pluginContextAdress == null) {
         throw EglException('Plugin.initOpenGL didn\'t return a Context. Something is really wrong!');
@@ -334,8 +344,12 @@ class FlutterAngle {
     Pointer<Uint32> depthBuffer = calloc();
     _rawOpenGl.glGenRenderbuffers(1, depthBuffer.cast());
     _rawOpenGl.glBindRenderbuffer(GL_RENDERBUFFER, depthBuffer.value);
-    _rawOpenGl.glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
-    _rawOpenGl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depthBuffer.value);
+    if(Platform.isLinux){
+      _rawOpenGl.glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_DEPTH24_STENCIL8, width, height);
+    }
+    else{
+      _rawOpenGl.glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
+    }    _rawOpenGl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depthBuffer.value);
     _rawOpenGl.glBindRenderbuffer(GL_RENDERBUFFER, 0);
 
     frameBufferCheck = _rawOpenGl.glCheckFramebufferStatus(GL_FRAMEBUFFER);
@@ -362,7 +376,12 @@ class FlutterAngle {
   }
   void _resizeDepthRenderbuffer(int depthRenderbuffer, int newWidth, int newHeight) {
     _rawOpenGl.glBindRenderbuffer(GL_RENDERBUFFER, depthRenderbuffer);
-    _rawOpenGl.glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, newWidth, newHeight);
+    if(Platform.isLinux){
+      _rawOpenGl.glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_DEPTH24_STENCIL8, newWidth, newHeight);
+    }
+    else{
+      _rawOpenGl.glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, newWidth, newHeight);
+    } 
     _rawOpenGl.glBindRenderbuffer(GL_RENDERBUFFER, 0);
   }
   
@@ -457,15 +476,24 @@ class FlutterAngle {
       return newTexture;
     }
     else{
+      if(Platform.isLinux){
+        _libEGL!.makeCurrent(_baseAppContext);
+        _angleLinux?.createResolve(result['textureId']! as int, width, height);
+      }
       Pointer<Uint32> fbo = calloc();
       _rawOpenGl.glGenFramebuffers(1, fbo);
       _rawOpenGl.glBindFramebuffer(GL_FRAMEBUFFER, fbo.value);
 
-      final int rbo = (result['openglTexture'] as int?) ?? (result['rbo'] as int?) ?? 0;
-      if(result['openglTexture'] != null){
-        _isRBO = false;
+      late final int rbo;
+      if(Platform.isLinux){
+        rbo = _angleLinux?.createColorBuffer(width, height) ?? 0;
       }
-
+      else{
+        rbo = (result['openglTexture'] as int?) ?? (result['rbo'] as int?) ?? 0;
+        if(result['openglTexture'] != null){
+          _isRBO = false;
+        }
+      }
       final value = _createFBOTexture(rbo, width, height);
 
       final newTexture = FlutterAngleTexture(
@@ -511,6 +539,18 @@ class FlutterAngle {
       texture.surfaceId = Platform.isWindows?_createEGLSurfaceFromD3DSurface(surfacePtr, width, height) :_createEGLSurfaceFromIOSurface(surfacePtr, width, height);
       _libEGL!.eglMakeCurrent(_display, texture.surfaceId!, texture.surfaceId!, _baseAppContext);
     }
+    else if(Platform.isLinux){
+      _libEGL!.makeCurrent(_baseAppContext);
+      _angleLinux?.deleteResolve(texture.textureId);
+      _angleLinux?.createResolve(texture.textureId, width, height);
+      _rawOpenGl.glBindFramebuffer(GL_FRAMEBUFFER, texture.fboId);
+      _angleLinux?.deleteColorBuffer(texture.rboId);
+      final int rbo = _angleLinux?.createColorBuffer(width, height) ?? 0;
+      _initRenderbuffer(rbo);
+      _resizeDepthRenderbuffer(texture.depth, width, height);
+      texture.rboId = rbo;
+      _rawOpenGl.glViewport(0, 0, width, height);
+    }
     else if(result != null){
       final int rbo = (result['openglTexture'] as int?) ?? (result['rbo'] as int?) ?? 0;
       _initRenderbuffer(rbo);
@@ -541,13 +581,16 @@ class FlutterAngle {
       _libEGL!.eglSwapBuffers(_display, texture.surfaceId!);
     }
     else{
+      if(Platform.isLinux){
+        _angleLinux?.resolveAndCapture(texture);
+      }
       _rawOpenGl.glFlush();
       _rawOpenGl.glBindFramebuffer(GL_FRAMEBUFFER, 0);
       assert(_activeFramebuffer != null, 'There is no active FlutterGL Texture to update');
     }
 
     if (!Platform.isAndroid) {
-      if (Platform.isLinux || Platform.isWindows) {
+      if (Platform.isWindows) {
         _channel.invokeMethod('textureFrameAvailable', {"textureId": texture.textureId});
       } 
       else {
@@ -557,7 +600,12 @@ class FlutterAngle {
   }
 
   Future<void> deleteTexture(FlutterAngleTexture texture,[bool releaseAll = true]) async {
-    if (Platform.isAndroid) return;
+    if (Platform.isAndroid){
+      return;
+    }
+    else if(Platform.isLinux){
+      _libEGL!.makeCurrent(_baseAppContext);
+    }
 
     if(_useSurface && texture.surfaceId != nullptr){
       _libEGL!.eglMakeCurrent(_display, texture.surfaceId!, texture.surfaceId!, _baseAppContext);
@@ -591,6 +639,11 @@ class FlutterAngle {
       depth.value = texture.depth;
       _rawOpenGl.glDeleteRenderbuffersPointer(1, depth);
       calloc.free(depth);
+
+      if(Platform.isLinux){
+        _angleLinux?.deleteColorBuffer(texture.rboId);
+        _angleLinux?.deleteResolve(texture.textureId);
+      }
     }
 
     if(releaseAll){
@@ -613,7 +666,6 @@ class FlutterAngle {
 
     _worker?.dispose();
     _worker = null;
-    //_libOpenGLES?.close();
     _libOpenGLES = null;
     _libEGL!.dispose();
     _disposed = true;
@@ -621,6 +673,9 @@ class FlutterAngle {
 
   void activateTexture(FlutterAngleTexture texture) {
     if(_disposed) return;
+    if(Platform.isLinux){
+      _libEGL!.makeCurrent(_baseAppContext);
+    }
 
     _rawOpenGl.glViewport(0, 0, (texture.options.width*texture.options.dpr).toInt(),( texture.options.height*texture.options.dpr).toInt());
     _rawOpenGl.glBindFramebuffer(GL_FRAMEBUFFER, texture.fboId);

@@ -738,6 +738,18 @@ class LibOpenGLES {
     _glTypedDeleteFramebuffers(n, framebuffers.address);
   }
 
+  void glDeleteFramebuffersPointer(
+    int n,
+    ffi.Pointer<ffi.Uint32> framebuffers,
+  ) {
+    return (_glDeleteFramebuffers ??= _dylib.lookupFunction<
+        _c_glDeleteFramebuffers,
+        _dart_glDeleteFramebuffers>('glDeleteFramebuffers'))(
+      n,
+      framebuffers,
+    );
+  }
+
   _dart_glDeleteFramebuffers? _glDeleteFramebuffers;
 
   void glDeleteProgram(
@@ -825,6 +837,19 @@ class LibOpenGLES {
     }
     _glTypedDeleteTextures(n, textures.address);
   }
+
+  void glDeleteTexturesPointer(
+    int n,
+    ffi.Pointer<ffi.Uint32> textures,
+  ) {
+    return (_glDeleteTextures ??=
+        _dylib.lookupFunction<_c_glDeleteTextures, _dart_glDeleteTextures>(
+            'glDeleteTextures'))(
+      n,
+      textures,
+    );
+  }
+
 
   _dart_glDeleteTextures? _glDeleteTextures;
 

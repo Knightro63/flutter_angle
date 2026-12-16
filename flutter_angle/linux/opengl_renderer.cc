@@ -1,112 +1,27 @@
 #include "include/opengl_renderer.h"
-#include "include/fl_angle_texture_gl.h"
-#include <flutter_linux/fl_texture_registrar.h>
 
 OpenglRenderer::OpenglRenderer(
-  FlTextureRegistrar* textureRegistrar, 
-  EGLDisplay display, 
+  FlTextureRegistrar* textureRegistrar,
   EGLContext context,
   int width, 
   int height
 ){
-  std::cout << "[OpenglRenderer] Creating Headless GPU Renderer..." << std::endl;
   this->textureRegistrar = textureRegistrar;
-  this->eglDisplay = display;
-  this->eglContext = context;
-  this->texId = 0;
-  this->textureId = 0;
-  this->texture = nullptr;
-
-  changeSize(width, height);
-}
-
-FlValue *OpenglRenderer::createTexture() {
-  g_autoptr(FlValue) value = fl_value_new_map ();
-  fl_value_set_string_take(value, "textureId", fl_value_new_int(textureId));
-  fl_value_set_string_take(value, "openglTexture", fl_value_new_int((int64_t)texId));
-  return fl_value_ref(value);
+  this->context = context;
+  texture = fl_angle_pixel_texture_new(width, height);
+  fl_texture_registrar_register_texture(textureRegistrar, FL_TEXTURE(texture));
+  textureId = fl_texture_get_id(FL_TEXTURE(texture));
 }
 
 void OpenglRenderer::changeSize(int width, int height) {
-  const int MAX_TEXTURE_SIZE = 8192;
-  if (width <= 0 || height <= 0 || width > MAX_TEXTURE_SIZE || height > MAX_TEXTURE_SIZE) {
-    return;
-  }
-
-  this->width = width;
-  this->height = height;
-
-  // 1. Unregister and dispose previous frame assets cleanly
-  if (texture != nullptr) {
-    fl_texture_registrar_unregister_texture(textureRegistrar, texture);
-    texture = nullptr;
-    textureId = 0;
-  }
-
-  GLint prevTexture2D;
-  glGetIntegerv(GL_TEXTURE_BINDING_2D, &prevTexture2D);
-
-  // 💡 THREAD SAFETY FIX: Back up whatever context is currently active on this thread right now
-  EGLDisplay prevDisplay = eglGetCurrentDisplay();
-  EGLContext prevContext = eglGetCurrentContext();
-  EGLSurface prevDraw = eglGetCurrentSurface(EGL_DRAW);
-  EGLSurface prevRead = eglGetCurrentSurface(EGL_READ);
-
-  eglMakeCurrent(eglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, eglContext);
-
-  if (texId != 0) {
-    glDeleteTextures(1, &texId);
-    texId = 0;
-  }
-
-  glGenTextures(1, &texId);
-  glBindTexture(GL_TEXTURE_2D, texId);
-
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-
-  glFlush();
-
-  if (prevContext != EGL_NO_CONTEXT && prevDisplay != EGL_NO_DISPLAY) {
-    eglMakeCurrent(prevDisplay, prevDraw, prevRead, prevContext);
-  } 
-  else {
-    eglMakeCurrent(eglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-  }
-
-  glBindTexture(GL_TEXTURE_2D, prevTexture2D);
-
-  auto ft = fl_angle_texture_gl_new(GL_TEXTURE_2D, texId, width, height);
-  std::cerr << "Create Texture" <<std::endl;
-  texture = FL_TEXTURE(ft);
-  fl_texture_registrar_register_texture(textureRegistrar, texture);
-  textureId = fl_texture_get_id(texture);
-
-  std::cerr << "[OpenglRenderer] Pure Shared GL Texture bound successfully. ID: " << texId << std::endl;
+  fl_angle_pixel_texture_resize(texture, width, height);
 }
 
 void OpenglRenderer::updateTexture() {
-  if (texture) {
-    fl_texture_registrar_mark_texture_frame_available(textureRegistrar, texture);
-  }
-}
-
-void OpenglRenderer::dispose(bool release_context) {
-  std::cout << "[OpenglRenderer] Releasing GPU resources..." << std::endl;
-
-  if (texId != 0) {
-    glDeleteTextures(1, &texId);
-    texId = 0;
-  }
-
-  if (release_context && texture) {
-    fl_texture_registrar_unregister_texture(textureRegistrar, texture);
-    textureId = 0;
-    texture = nullptr;
-  }
+  fl_texture_registrar_mark_texture_frame_available(textureRegistrar, FL_TEXTURE(texture));
 }
 
 OpenglRenderer::~OpenglRenderer() {
-  dispose(true);
+  fl_texture_registrar_unregister_texture(textureRegistrar, FL_TEXTURE(texture));
+  g_object_unref(texture);
 }

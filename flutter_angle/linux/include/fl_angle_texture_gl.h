@@ -1,7 +1,6 @@
 #ifndef FL_ANGLE_TEXTURE_H
 #define FL_ANGLE_TEXTURE_H
 
-#include  "opengl_renderer.h"
 #include "flutter_angle/flutter_angle_plugin.h"
 
 #include <gtk/gtk.h>
@@ -12,49 +11,39 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 
-#include <iostream>
-#include <memory>
+#include <cstdint>
 #include <mutex>
+#include <vector>
+
+// Flutter's Linux embedder rasters in private EGL contexts that share nothing
+// with a plugin's context, so a GL texture name cannot be handed over. Frames
+// are read back and delivered as pixels instead.
+struct AngleFrame {
+  std::mutex mutex;
+  // Written by the GL thread, guarded by mutex.
+  std::vector<uint8_t> captured;
+  uint32_t width = 0;
+  uint32_t height = 0;
+  // Only touched by the GL thread.
+  std::vector<uint8_t> staging;
+  // Handed to Flutter; only touched by the raster thread.
+  std::vector<uint8_t> presented;
+};
 
 G_DECLARE_FINAL_TYPE(
-  FlAngleTextureGL,
-  fl_angle_texture_gl,
+  FlAnglePixelTexture,
+  fl_angle_pixel_texture,
   FL,
-  ANGLE_TEXTURE_GL,
-  FlTextureGL
+  ANGLE_PIXEL_TEXTURE,
+  FlPixelBufferTexture
 )
 
-struct _FlAngleTextureGL{
-  FlTextureGL parent_instance;
-  uint32_t target;
-  uint32_t name;
-  uint32_t width;
-  uint32_t height;
+struct _FlAnglePixelTexture{
+  FlPixelBufferTexture parent_instance;
+  AngleFrame* frame;
 };
 
-
-#define FLUTTER_ANGLE_PLUGIN(obj)                                     \
-  (G_TYPE_CHECK_INSTANCE_CAST((obj), flutter_angle_plugin_get_type(), \
-                              FlutterAnglePlugin))
-
-struct _FlutterAnglePlugin{
-  GObject parent_instance;
-
-  FlTextureRegistrar *textureRegistrar = nullptr;
-  FlView *fl_view = nullptr;
-  GdkWindow *window = nullptr;
-  GdkGLContext* context;
-
-  EGLDisplay eglDisplay;
-  EGLConfig config;
-  Map *map = nullptr;
-};
-
-FlAngleTextureGL *fl_angle_texture_gl_new(
-  uint32_t target,
-  uint32_t name,
-  uint32_t width,
-  uint32_t height
-);
+FlAnglePixelTexture *fl_angle_pixel_texture_new(uint32_t width, uint32_t height);
+void fl_angle_pixel_texture_resize(FlAnglePixelTexture* self, uint32_t width, uint32_t height);
 
 #endif // FL_ANGLE_TEXTURE_H

@@ -849,6 +849,13 @@ class RenderingContext {
       final infoLog = calloc<Int8>(_len);
       gl.glGetProgramInfoLog(program.id, _len, nullptr, infoLog);
       checkError('getProgramInfoLog');
+      if (Platform.isLinux) {
+        // Linux drivers return a blank log for a clean link; report only real
+        // text, and as text.
+        final text = infoLog.cast<Utf8>().toDartString().trim();
+        calloc.free(infoLog);
+        return text.isEmpty ? null : "\nProgram info log:\n$text";
+      }
       message = "\nError compiling shader:\n${infoLog.cast<Utf8>()}";
       calloc.free(infoLog);
       return message;

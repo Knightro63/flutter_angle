@@ -1,43 +1,56 @@
 #include "include/fl_angle_texture_gl.h"
 
-// https://github.com/lattice0/external_texture_flutter_linux/tree/master/external_texture/linux
-
-#include <iostream>
 G_DEFINE_TYPE(
-  FlAngleTextureGL,
-  fl_angle_texture_gl,
-  fl_texture_gl_get_type()
+  FlAnglePixelTexture,
+  fl_angle_pixel_texture,
+  fl_pixel_buffer_texture_get_type()
 )
 
-static gboolean fl_angle_texture_gl_populate(
-  FlTextureGL *texture,
-  uint32_t *target,
-  uint32_t *name,
-  GError **error
+static gboolean fl_angle_pixel_texture_copy_pixels(
+  FlPixelBufferTexture* texture,
+  const uint8_t** buffer,
+  uint32_t* width,
+  uint32_t* height,
+  GError** error
 ){
-  // std::cout << "attention: populate called" << std::endl;
-  FlAngleTextureGL* f = (FlAngleTextureGL*) texture;
-  *target = f->target;
-  *name = f->name;
-  return true;
+  FlAnglePixelTexture* self = FL_ANGLE_PIXEL_TEXTURE(texture);
+  AngleFrame* frame = self->frame;
+  {
+    std::lock_guard<std::mutex> lock(frame->mutex);
+    frame->presented = frame->captured;
+    *width = frame->width;
+    *height = frame->height;
+  }
+  *buffer = frame->presented.data();
+  return TRUE;
 }
 
-FlAngleTextureGL *fl_angle_texture_gl_new(
-  uint32_t target,
-  uint32_t name,
-  uint32_t width,
-  uint32_t height
-){
-  auto r = FL_ANGLE_TEXTURE_GL(g_object_new(fl_angle_texture_gl_get_type(), nullptr));
-  r->target = target;
-  r->name = name;
-  r->width = width;
-  r->height = height;
+void fl_angle_pixel_texture_resize(FlAnglePixelTexture* self, uint32_t width, uint32_t height){
+  AngleFrame* frame = self->frame;
+  std::lock_guard<std::mutex> lock(frame->mutex);
+  frame->width = width;
+  frame->height = height;
+  frame->captured.assign(static_cast<size_t>(width) * height * 4, 0);
+}
+
+FlAnglePixelTexture *fl_angle_pixel_texture_new(uint32_t width, uint32_t height){
+  auto r = FL_ANGLE_PIXEL_TEXTURE(g_object_new(fl_angle_pixel_texture_get_type(), nullptr));
+  fl_angle_pixel_texture_resize(r, width, height);
   return r;
 }
 
-static void fl_angle_texture_gl_class_init(FlAngleTextureGLClass *klass){
-  FL_TEXTURE_GL_CLASS(klass)->populate = fl_angle_texture_gl_populate;
+static void fl_angle_pixel_texture_finalize(GObject* object){
+  FlAnglePixelTexture* self = FL_ANGLE_PIXEL_TEXTURE(object);
+  delete self->frame;
+  self->frame = nullptr;
+  G_OBJECT_CLASS(fl_angle_pixel_texture_parent_class)->finalize(object);
 }
 
-static void fl_angle_texture_gl_init(FlAngleTextureGL *self){}
+static void fl_angle_pixel_texture_class_init(FlAnglePixelTextureClass *klass){
+  G_OBJECT_CLASS(klass)->finalize = fl_angle_pixel_texture_finalize;
+  FL_PIXEL_BUFFER_TEXTURE_CLASS(klass)->copy_pixels = fl_angle_pixel_texture_copy_pixels;
+}
+
+static void fl_angle_pixel_texture_init(FlAnglePixelTexture *self){
+  self->frame = new AngleFrame();
+}
