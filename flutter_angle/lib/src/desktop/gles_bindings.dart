@@ -1694,6 +1694,23 @@ class LibOpenGLES {
     ffi.Pointer<ffi.Void> pixels,
   );
 
+  Uint8List glReadPixelsList(
+    int x,
+    int y,
+    int width,
+    int height,
+    int format,
+    int type,
+  ) {
+    final p = calloc<ffi.Uint8>(width * height * 4);
+    try {
+      _glTypedReadPixels(x, y, width, height, format, type, p.cast());
+      return Uint8List.fromList(p.asTypedList(width * height * 4)); // copy out before free
+    } finally {
+      calloc.free(p);
+    }
+  }
+
   void glReadPixels(
     int x,
     int y,

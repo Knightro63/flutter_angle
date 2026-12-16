@@ -14,47 +14,32 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # not be changed.
 set(PLUGIN_NAME "flutter_angle_plugin")
 
-list(APPEND PLUGIN_SOURCES
-  "flutter_angle_plugin.cc"
-)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(FLUTTER_ANGLE_EGL REQUIRED IMPORTED_TARGET egl glesv2)
 
-# Define the plugin library target. Its name must not be changed (see comment
-# on PLUGIN_NAME above).
-#
-# Any new source files that you add to the plugin should be added here.
-add_library(
-  ${PLUGIN_NAME} SHARED
-  ${PLUGIN_SOURCES}
-  opengl_renderer.cc
-  fl_angle_texture_gl.cc
+add_library(${PLUGIN_NAME} SHARED
+  "flutter_angle_plugin.cc"
+  "fl_angle_texture_gl.cc"
 )
 
 # Symbols are hidden by default to reduce the chance of accidental conflicts
-# between plugins. This should not be removed; any symbols that should be
-# exported should be explicitly exported with the FLUTTER_PLUGIN_EXPORT macro.
+# between plugins. Only symbols marked with FLUTTER_PLUGIN_EXPORT are visible.
 set_target_properties(${PLUGIN_NAME} PROPERTIES CXX_VISIBILITY_PRESET hidden)
 target_compile_definitions(${PLUGIN_NAME} PRIVATE FLUTTER_PLUGIN_IMPL)
+target_compile_options(${PLUGIN_NAME} PRIVATE -Wall -Wno-error)
 
-# don't treat warnings as compile errors in this plugin. It will be removed
-target_compile_options(${PLUGIN_NAME} PRIVATE -Wall -Wno-error -v -v )
-
-# Source include directories and library dependencies. Add any plugin-specific
-# dependencies here.
 target_include_directories(${PLUGIN_NAME} INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 target_link_libraries(${PLUGIN_NAME} PRIVATE flutter)
 target_link_libraries(${PLUGIN_NAME} PRIVATE PkgConfig::GTK)
-target_include_directories(${PLUGIN_NAME} PRIVATE ${OPENGL_INCLUDE_DIRS})
-
-target_link_libraries(${PLUGIN_NAME} PRIVATE 
-  EGL
-  OpenGL
-)
+# libEGL and libGLESv2 are linked on purpose: the Dart side of flutter_angle
+# resolves egl* and gl* symbols via DynamicLibrary.process(), so they must be
+# loaded into the process (globally) by this plugin.
+target_link_libraries(${PLUGIN_NAME} PRIVATE PkgConfig::FLUTTER_ANGLE_EGL)
 
 # List of absolute paths to libraries that should be bundled with the plugin.
-# This list could contain prebuilt libraries, or libraries created by an
-# external build triggered from this build file.
 set(flutter_angle_bundled_libraries
   ""
+  PARENT_SCOPE
 )

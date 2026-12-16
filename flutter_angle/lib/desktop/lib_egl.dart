@@ -12,6 +12,34 @@ class EGL {
   }
 
   static LibEGL? _libEGL;
+
+  /// flutter_angle_egl_make_current() exported by the Linux plugin.
+  static final int Function(Pointer<Void>, Pointer<Void>, Pointer<Void>, Pointer<Void>)? _linuxMakeCurrent = () {
+    if (!Platform.isLinux) return null;
+    try {
+      return DynamicLibrary.process().lookupFunction<
+          Int32 Function(Pointer<Void>, Pointer<Void>, Pointer<Void>, Pointer<Void>),
+          int Function(Pointer<Void>, Pointer<Void>, Pointer<Void>, Pointer<Void>)>('flutter_angle_egl_make_current');
+    } catch (_) {
+      return null;
+    }
+  }();
+
+  /// flutter_angle_egl_release_for_gdk() exported by the Linux plugin.
+  static final int Function()? _linuxReleaseForGdk = () {
+    if (!Platform.isLinux) return null;
+    try {
+      return DynamicLibrary.process().lookupFunction<Int32 Function(), int Function()>('flutter_angle_egl_release_for_gdk');
+    } catch (_) {
+      return null;
+    }
+  }();
+
+  /// Linux only: tells the plugin that a block of GL work is finished. On X11
+  /// this releases the EGL context so GTK can use its GLX context again.
+  void releaseForGdk() {
+    _linuxReleaseForGdk?.call();
+  }
   //
   // Public APIs
   //
@@ -388,6 +416,19 @@ class EGL {
     Pointer<Void> read,
     Pointer<Void> context,
   ) {
+    // On Linux the Dart UI thread is usually the GTK main thread. GDK caches
+    // which context it made current there, so switching contexts behind its
+    // back corrupts the window. The plugin's helper resets GDK's cache first.
+    if (Platform.isLinux) {
+      final linuxMakeCurrent = _linuxMakeCurrent;
+      if (linuxMakeCurrent != null) {
+        if (linuxMakeCurrent(display, draw, read, context) == 1) {
+          return;
+        }
+        throw EglException(
+            'Failed to make current using display [$display], draw [$draw], read [$read], context [$context].');
+      }
+    }
     // Check for invalid small pointer values (like 0x1 or 0x2) which are not valid EGL surfaces
     // These may be returned by some EGL implementations on macOS
     bool isInvalidSurface(Pointer<Void> ptr) {

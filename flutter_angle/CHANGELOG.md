@@ -2,6 +2,11 @@
 
 * Fixed vertexAttribIPointer on desktop
 * Route glDeleteBuffers and glDeleteRenderbuffers to ANGLE
+* Fixed: Linux black screen.
+* Added: glReadPixelsList #62
+* Fixed: Issue #66
+* Fixed: Issue #30 and #43
+* Fixed: Issue #58 
 
 ## 0.4.2
 
