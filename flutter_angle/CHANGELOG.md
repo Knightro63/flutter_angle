@@ -1,3 +1,8 @@
+## 0.4.4
+
+* Fixed: Wrapper for Linux
+* Fixed: Issue #55
+
 ## 0.4.3
 
 * Fixed vertexAttribIPointer on desktop

@@ -60,7 +60,7 @@ class FlutterAngleTexture {
       options.width,
       options.height,
       false,
-      //Platform.isLinux ? _flutterAngle._makeCurrentLinux : null
+      Platform.isLinux ? _flutterAngle._makeCurrentLinux : null
     );
   }
 

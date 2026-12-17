@@ -18,7 +18,13 @@ class RenderingContext {
   final int height;
   final bool checkGlErrorOnEveryCall;
 
-  RenderingContext.create(this.gl, this.width, this.height, [this.checkGlErrorOnEveryCall = false]);
+  /// Called after an `await` inside this class, before GL calls continue.
+  /// On Linux GTK/Flutter may have made their own GL context current on the
+  /// same thread in the meantime; this makes flutter_angle's context current
+  /// again. Null on other platforms.
+  final void Function()? ensureCurrent;
+
+  RenderingContext.create(this.gl, this.width, this.height, [this.checkGlErrorOnEveryCall = false, this.ensureCurrent]);
 
   /// As allocating and freeing native memory is expensive and we need regularly
   /// buffers to receive values from FFI function we create a small set here that will
@@ -47,7 +53,7 @@ class RenderingContext {
     var sourceString = uniformBlockName.toNativeUtf8();
     var arrayPointer = Pointer<Int8>.fromAddress(sourceString.address);
     int i = gl.glGetUniformBlockIndex(program.id, arrayPointer);
-    calloc.free(arrayPointer);
+    //calloc.free(arrayPointer);
     calloc.free(sourceString);
     return i;
   }
@@ -291,9 +297,12 @@ class RenderingContext {
     checkError('vertexAttribDivisor');
   }
 
-  void vertexAttribIPointer(int index, int size, int type, int stride, int pointer) {
+  void vertexAttribIPointer(int index, int size, int type, int stride, int pointer){
     startCheck('vertexAttribIPointer');
-    gl.glVertexAttribIPointer(index, size, type, stride, Pointer<Void>.fromAddress(pointer));
+    var _pointer = calloc<Int32>();
+    _pointer.value = pointer;
+    gl.glVertexAttribIPointer(index, size, type, stride, _pointer.cast<Void>());
+    calloc.free(_pointer);
     checkError('vertexAttribIPointer');
   }
 
@@ -849,13 +858,6 @@ class RenderingContext {
       final infoLog = calloc<Int8>(_len);
       gl.glGetProgramInfoLog(program.id, _len, nullptr, infoLog);
       checkError('getProgramInfoLog');
-      if (Platform.isLinux) {
-        // Linux drivers return a blank log for a clean link; report only real
-        // text, and as text.
-        final text = infoLog.cast<Utf8>().toDartString().trim();
-        calloc.free(infoLog);
-        return text.isEmpty ? null : "\nProgram info log:\n$text";
-      }
       message = "\nError compiling shader:\n${infoLog.cast<Utf8>()}";
       calloc.free(infoLog);
       return message;
@@ -1064,6 +1066,7 @@ class RenderingContext {
     int type = WebGL.UNSIGNED_BYTE,
   }) async {
     Uint8List submit = Uint8List.fromList((await image.toByteData())!.buffer.asUint8List());
+    ensureCurrent?.call();
     texImage2D(target, level, internalformat, image.width, image.height, 0, format, type, submit);
   }
 
@@ -1077,6 +1080,7 @@ class RenderingContext {
   }) async {
     final image = await loadImageFromAsset(assetPath);
     Uint8List submit = Uint8List.fromList((await image.toByteData())!.buffer.asUint8List());
+    ensureCurrent?.call();
     texImage2D(target, level, internalformat, image.width, image.height, 0, format, type, submit);
   }
 
@@ -1087,7 +1091,10 @@ class RenderingContext {
     decodeImageFromList(bytes.buffer.asUint8List(), (image) {
       loadingCompleter.complete(image);
     });
-    return loadingCompleter.future;
+    final image = await loadingCompleter.future;
+    // Callers usually continue with GL calls right after this await.
+    ensureCurrent?.call();
+    return image;
   }
 
   void texParameterf(int target, int pname, double param) {
