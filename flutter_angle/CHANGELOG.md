@@ -1,3 +1,7 @@
+## 0.4.5
+
+* Added: arm64 dll and lib files
+
 ## 0.4.4
 
 * Fixed: Wrapper for Linux

@@ -52,7 +52,7 @@ This is a dart conversion of [flutter_web_gl](https://github.com/FlutterGL/flutt
 **Windows**
  - Intel supported
  - AMD supported
- - Qualcom supported (Needs new bin might not work on > 3.35)
+ - Qualcom supported
  - Direct3D 11
  - OpenGL supported
  - Set AngleOptions useSurfaceProducer to false for legacy build

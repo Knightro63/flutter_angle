@@ -26,7 +26,14 @@ apply_standard_settings(${PLUGIN_NAME})
 set_target_properties(${PLUGIN_NAME} PROPERTIES CXX_VISIBILITY_PRESET hidden)
 target_compile_definitions(${PLUGIN_NAME} PRIVATE FLUTTER_PLUGIN_IMPL)
 target_include_directories(${PLUGIN_NAME} INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
-  
+
+# Detect target architecture (supports both Visual Studio generator platform and system processor)
+if(CMAKE_GENERATOR_PLATFORM MATCHES "ARM64" OR CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|aarch64")
+  set(ANGLE_ARCH "arm64")
+else()
+  set(ANGLE_ARCH "x64")
+endif()
+
 target_link_directories(
   ${PLUGIN_NAME} PUBLIC 
   ${OPENGL_LIB_DIR} 
@@ -36,20 +43,14 @@ target_link_libraries(
   ${PLUGIN_NAME} PRIVATE 
   flutter 
   flutter_wrapper_plugin 
-  "${CMAKE_CURRENT_SOURCE_DIR}/bin/lib/libEGL.dll.lib" 
-  "${CMAKE_CURRENT_SOURCE_DIR}/bin/lib/libGLESv2.dll.lib"
+  "${CMAKE_CURRENT_SOURCE_DIR}/${ANGLE_ARCH}/lib/libEGL.dll.lib" 
+  "${CMAKE_CURRENT_SOURCE_DIR}/${ANGLE_ARCH}/lib/libGLESv2.dll.lib"
 )
 
-# List of absolute paths to libraries that should be bundled with the plugin
+# Automatically bundle all DLLs inside the architecture-specific bin folder
+file(GLOB ANGLE_BUNDLED_DLLS "${CMAKE_CURRENT_SOURCE_DIR}/${ANGLE_ARCH}/bin/*.dll")
+
 set(flutter_angle_bundled_libraries
-  "${CMAKE_CURRENT_SOURCE_DIR}/bin/dll/libEGL.dll"
-  "${CMAKE_CURRENT_SOURCE_DIR}/bin/dll/libGLESv2.dll"
-  "${CMAKE_CURRENT_SOURCE_DIR}/bin/dll/libc++.dll"
-  "${CMAKE_CURRENT_SOURCE_DIR}/bin/dll/msvcp140d.dll"
-  "${CMAKE_CURRENT_SOURCE_DIR}/bin/dll/ucrtbased.dll"
-  "${CMAKE_CURRENT_SOURCE_DIR}/bin/dll/vccorlib140d.dll"
-  "${CMAKE_CURRENT_SOURCE_DIR}/bin/dll/vcruntime140_1d.dll"
-  "${CMAKE_CURRENT_SOURCE_DIR}/bin/dll/vcruntime140d.dll"
-  "${CMAKE_CURRENT_SOURCE_DIR}/bin/dll/zlib.dll"
+  ${ANGLE_BUNDLED_DLLS}
   PARENT_SCOPE
 )
