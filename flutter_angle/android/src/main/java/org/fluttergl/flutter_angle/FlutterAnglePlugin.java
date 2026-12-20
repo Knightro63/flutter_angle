@@ -99,6 +99,10 @@ class AngleCheck {
   }
 
   public static boolean isAllowed(Context context) {
+    if (!FlutterAnglePlugin.isNativeLoaded()) {
+      Log.i("FlutterAnglePlugin", "Angle disallowed: Native libraries not loaded.");
+      return false;
+    }
     if (isEmulator()) {
       Log.i("FlutterAnglePlugin", "Angle disallowed: Using Android Virtual Device / Emulator.");
       return false;
@@ -156,6 +160,7 @@ public class FlutterAnglePlugin implements FlutterPlugin, MethodCallHandler {
   
   private Map<Long, FlutterGLTexture> flutterTextureMap;
   private static final String TAG = "FlutterAnglePlugin";
+  private static boolean nativeLoaded = false;
 
   // Load ANGLE native libraries (used by ANGLE methods)
   static {
@@ -164,9 +169,14 @@ public class FlutterAnglePlugin implements FlutterPlugin, MethodCallHandler {
       System.loadLibrary("GLESv2_angle");
       System.loadLibrary("angle_android_graphic_jni");
       Log.i(TAG, "Native ANGLE libraries loaded successfully");
+      nativeLoaded = true;
     } catch (UnsatisfiedLinkError e) {
       Log.e(TAG, "Failed to load native ANGLE libraries", e);
     }
+  }
+
+  static boolean isNativeLoaded() {
+    return nativeLoaded;
   }
 
   @Override

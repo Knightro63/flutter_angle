@@ -1,3 +1,7 @@
+## 0.4.6
+
+* Added: try catch for Issue #68
+
 ## 0.4.5
 
 * Added: arm64 dll and lib files
